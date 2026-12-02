@@ -14,7 +14,9 @@ Layout
         ├── missions/     active.json + active.json.sig
         ├── config/       camera.json, mode
         ├── keys/         mission.pub   (0700)
-        └── logs/missions JSON-lines flight logs
+        └── logs/
+            ├── missions/ JSON-lines flight logs
+            └── journal/  systemd journal, kept across reboots (3 GB cap)
 
 The UFS was chosen over the SD 'data' partition because a full card reflash
 wipes the SD but leaves the UFS untouched: an image update never costs the
@@ -24,6 +26,15 @@ Boot chain
 ----------
   mnt-ufscard.mount  ->  bpk-storage-init.service  ->  opt-bpk.mount
                          (creates the skeleton)       (bind onto /opt/bpk)
+
+  opt-bpk.mount  ->  var-volatile-log-journal.mount  ->  systemd-journal-flush
+                     (/opt/bpk/logs/journal bound     (moves the boot's runtime
+                      over /var/log/journal)           journal onto the store)
+
+/var/log is a symlink into the /var/volatile tmpfs, so before yocto-bpk#86 the
+journal died with every reboot and a reset left nothing to read. Limits are in
+/usr/lib/systemd/journald.conf.d/50-bpk.conf; the sizing is in yocto-bpk#86.
+Previous boots: journalctl --list-boots; journalctl -b -1.
 
 If the UFS store is missing, bpk-storage-init fails loudly, opt-bpk.mount does
 not run, and /opt/bpk stays the empty read-only directory shipped in the image.
