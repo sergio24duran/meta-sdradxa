@@ -1,0 +1,47 @@
+#!/bin/sh
+# Read the journal of earlier boots (yocto-bpk#86).
+#
+# Every boot journals into its own <machine-id>/ directory on the UFS store,
+# and journalctl's own -b / --list-boots see only the current one. This lists
+# all of them, newest first, and shows one.
+#
+#   bpk-journal boots                 index, boot id, first and last entry
+#   bpk-journal show N [journalctl options]   boot N (0 = this boot, 1 = the
+#                                     one before, ...), e.g. show 1 -n 50
+#                                     or show 1 -u bpk-mission
+set -u
+DIR=/var/log/journal
+
+ordered() {
+    for d in "$DIR"/*/; do
+        [ -d "$d" ] || continue
+        s=$(cat "$d/.bpk-boot" 2>/dev/null || echo 0)
+        echo "$s ${d%/}"
+    done | sort -rn | cut -d' ' -f2-
+}
+
+# "<boot id> <first entry> ... <last entry>" per boot, newest first.
+list() {
+    ordered | while read -r d; do
+        journalctl -D "$d" --list-boots --no-pager -q 2>/dev/null |
+            awk 'NF && $1 != "IDX" {$1=""; sub(/^ /, ""); print}' | sort -r -k3
+    done
+}
+
+case "${1:-boots}" in
+    boots)
+        echo "IDX BOOT ID                          FIRST ENTRY ... LAST ENTRY"
+        list | awk '{printf "%3d %s\n", NR - 1, $0}'
+        ;;
+    show)
+        [ $# -ge 2 ] || { echo "usage: bpk-journal show N [journalctl options]" >&2; exit 2; }
+        n=$2; shift 2
+        id=$(list | awk -v n="$n" 'NR == n + 1 {print $1}')
+        [ -n "$id" ] || { echo "bpk-journal: no boot $n" >&2; exit 1; }
+        exec journalctl -m --no-pager "_BOOT_ID=$id" "$@"
+        ;;
+    *)
+        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+        exit 2
+        ;;
+esac

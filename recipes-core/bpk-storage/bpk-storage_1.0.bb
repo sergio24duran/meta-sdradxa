@@ -13,6 +13,8 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 SRC_URI = " \
     file://bpk-storage-init \
     file://bpk-storage-provision \
+    file://bpk-journal-prune \
+    file://bpk-journal \
     file://bpk-storage-init.service \
     file://opt-bpk.mount \
     file://var-volatile-log-journal.mount \
@@ -32,6 +34,8 @@ do_install() {
     install -d ${D}${bindir}
     install -m 0755 ${S}/bpk-storage-init ${D}${bindir}/bpk-storage-init
     install -m 0755 ${S}/bpk-storage-provision ${D}${bindir}/bpk-storage-provision
+    install -m 0755 ${S}/bpk-journal-prune ${D}${bindir}/bpk-journal-prune
+    install -m 0755 ${S}/bpk-journal ${D}${bindir}/bpk-journal
 
     install -d ${D}${systemd_system_unitdir}
     install -m 0644 ${S}/bpk-storage-init.service ${D}${systemd_system_unitdir}/
@@ -58,6 +62,8 @@ do_install() {
 FILES:${PN} = " \
     ${bindir}/bpk-storage-init \
     ${bindir}/bpk-storage-provision \
+    ${bindir}/bpk-journal-prune \
+    ${bindir}/bpk-journal \
     ${systemd_system_unitdir}/bpk-storage-init.service \
     ${systemd_system_unitdir}/opt-bpk.mount \
     ${systemd_system_unitdir}/var-volatile-log-journal.mount \

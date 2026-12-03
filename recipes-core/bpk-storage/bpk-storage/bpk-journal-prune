@@ -1,0 +1,59 @@
+#!/bin/sh
+# Keep the journal on the UFS store bounded and ordered across boots
+# (yocto-bpk#86). Run by bpk-storage-init on every boot, before the journal is
+# bound and flushed.
+#
+# The rootfs gives systemd a fresh random machine-id at every boot, so each
+# boot journals into its own <machine-id>/ directory, and journald vacuums only
+# the current one. Here:
+#   1. tag this boot's directory with a boot sequence number (directory mtimes
+#      are useless: boots start at the image's 2025 clock until GPS steps it);
+#   2. drop the oldest boots until the tree fits the cap and the store keeps
+#      its free space, but never the 3 newest boots for lack of free space
+#      (missions, models and captures win, the last flights' logs stay).
+set -u
+DIR=${1:-/mnt/ufscard/bpk/logs/journal}
+CAP_KB=${BPK_JOURNAL_CAP_KB:-3145728}          # 3 GiB = SystemMaxUse
+FREE_KB=${BPK_JOURNAL_KEEP_FREE_KB:-10485760}  # 10 GiB = SystemKeepFree
+KEEP_NEWEST=3
+
+[ -d "$DIR" ] || exit 0
+
+mid=$(cat /etc/machine-id 2>/dev/null)
+if [ -n "$mid" ]; then
+    seq=$(cat "$DIR/.boot-seq" 2>/dev/null || echo 0)
+    seq=$((seq + 1))
+    echo "$seq" > "$DIR/.boot-seq"
+    mkdir -p "$DIR/$mid"
+    chgrp systemd-journal "$DIR/$mid" 2>/dev/null
+    chmod 2755 "$DIR/$mid"
+    echo "$seq" > "$DIR/$mid/.bpk-boot"
+fi
+
+# Boot directories, oldest first: "<seq> <dir>", untagged ones count as 0.
+boots() {
+    for d in "$DIR"/*/; do
+        [ -d "$d" ] || continue
+        s=$(cat "$d/.bpk-boot" 2>/dev/null || echo 0)
+        echo "$s ${d%/}"
+    done | sort -n
+}
+
+while :; do
+    used=$(du -sk "$DIR" | cut -f1)
+    free=$(df -k "$DIR" | awk 'NR==2 {print $4}')
+    n=$(boots | wc -l)
+    oldest=$(boots | head -n 1 | cut -d' ' -f2-)
+    [ -n "$oldest" ] || break
+    [ "$(basename "$oldest")" = "$mid" ] && break
+    if [ "$used" -gt "$CAP_KB" ]; then
+        why="journal ${used} KB > cap ${CAP_KB} KB"
+    elif [ "$free" -lt "$FREE_KB" ] && [ "$n" -gt "$KEEP_NEWEST" ]; then
+        why="store free ${free} KB < ${FREE_KB} KB"
+    else
+        break
+    fi
+    echo "bpk-journal-prune: removing $(basename "$oldest") ($why)"
+    rm -rf "$oldest"
+done
+exit 0

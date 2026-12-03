@@ -34,7 +34,14 @@ Boot chain
 /var/log is a symlink into the /var/volatile tmpfs, so before yocto-bpk#86 the
 journal died with every reboot and a reset left nothing to read. Limits are in
 /usr/lib/systemd/journald.conf.d/50-bpk.conf; the sizing is in yocto-bpk#86.
-Previous boots: journalctl --list-boots; journalctl -b -1.
+Every boot gets a fresh random machine-id (read-only rootfs), so each boot
+journals into its own <machine-id>/ directory and journalctl's -b/--list-boots
+see only the current one; journald also vacuums only that one. Hence:
+  bpk-journal boots              all boots, newest first
+  bpk-journal show 1 -n 100      the boot before this one (journalctl options)
+bpk-journal-prune (run by bpk-storage-init) numbers each boot's directory and
+drops the oldest boots to keep the tree under 3 GB and the store's 10 GB free
+space, never the 3 newest boots for space alone.
 
 If the UFS store is missing, bpk-storage-init fails loudly, opt-bpk.mount does
 not run, and /opt/bpk stays the empty read-only directory shipped in the image.
