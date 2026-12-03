@@ -1,0 +1,18 @@
+[Unit]
+Description=Journal on the UFS store, kept across reboots
+Documentation=file:///usr/share/bpk-storage/README
+# /var/log is a symlink into the /var/volatile tmpfs, so the journal died with
+# every reboot and a reset left nothing to read (yocto-bpk#86). Bind the store
+# over the journal directory; systemd-journal-flush then moves the runtime
+# journal onto it. The unit path is the canonical one (no symlink).
+Requires=opt-bpk.mount
+After=opt-bpk.mount var-volatile.mount
+
+[Mount]
+What=/opt/bpk/logs/journal
+Where=/var/volatile/log/journal
+Type=none
+Options=bind
+
+[Install]
+WantedBy=local-fs.target

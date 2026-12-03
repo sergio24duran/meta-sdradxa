@@ -25,4 +25,17 @@ chmod 0755 "${ROOT}" "${ROOT}/models" "${ROOT}/missions" "${ROOT}/config" \
 # stays root-only so a compromised non-root process cannot swap it (DEC-020).
 chmod 0700 "${ROOT}/keys"
 
+# Journal kept across reboots (yocto-bpk#86), bound onto /var/log/journal by
+# var-volatile-log-journal.mount. Best effort: a failure here must never take
+# /opt/bpk down with it; the journal then simply stays volatile.
+if mkdir -p "${ROOT}/logs/journal" &&
+   chgrp systemd-journal "${ROOT}/logs/journal" &&
+   chmod 2755 "${ROOT}/logs/journal"; then
+    # Tags this boot's directory and keeps the tree under its cap.
+    /usr/bin/bpk-journal-prune "${ROOT}/logs/journal" ||
+        echo "bpk-storage-init: bpk-journal-prune failed" >&2
+else
+    echo "bpk-storage-init: cannot prepare ${ROOT}/logs/journal; journal stays volatile" >&2
+fi
+
 exit 0

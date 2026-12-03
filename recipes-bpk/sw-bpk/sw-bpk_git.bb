@@ -16,7 +16,7 @@ SRC_URI = " \
     https://github.com/nanomsg/nng/archive/refs/tags/v1.10.2.tar.gz;name=nng;subdir=fetchcontent \
     https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz;name=json;subdir=fetchcontent \
 "
-SRCREV_sw = "9c3501c858c718f8143c796d96c37184da73f3e4"
+SRCREV_sw = "7e155db8ae39b8199c7e516a73d0f16b40b97458"
 SRCREV_FORMAT = "sw"
 
 # Same pins the CMake FetchContent declarations carry -- if they drift, the

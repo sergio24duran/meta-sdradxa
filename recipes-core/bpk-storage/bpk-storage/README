@@ -14,7 +14,9 @@ Layout
         ├── missions/     active.json + active.json.sig
         ├── config/       camera.json, mode
         ├── keys/         mission.pub   (0700)
-        └── logs/missions JSON-lines flight logs
+        └── logs/
+            ├── missions/ JSON-lines flight logs
+            └── journal/  systemd journal, kept across reboots (3 GB cap)
 
 The UFS was chosen over the SD 'data' partition because a full card reflash
 wipes the SD but leaves the UFS untouched: an image update never costs the
@@ -24,6 +26,22 @@ Boot chain
 ----------
   mnt-ufscard.mount  ->  bpk-storage-init.service  ->  opt-bpk.mount
                          (creates the skeleton)       (bind onto /opt/bpk)
+
+  opt-bpk.mount  ->  var-volatile-log-journal.mount  ->  systemd-journal-flush
+                     (/opt/bpk/logs/journal bound     (moves the boot's runtime
+                      over /var/log/journal)           journal onto the store)
+
+/var/log is a symlink into the /var/volatile tmpfs, so before yocto-bpk#86 the
+journal died with every reboot and a reset left nothing to read. Limits are in
+/usr/lib/systemd/journald.conf.d/50-bpk.conf; the sizing is in yocto-bpk#86.
+Every boot gets a fresh random machine-id (read-only rootfs), so each boot
+journals into its own <machine-id>/ directory and journalctl's -b/--list-boots
+see only the current one; journald also vacuums only that one. Hence:
+  bpk-journal boots              all boots, newest first
+  bpk-journal show 1 -n 100      the boot before this one (journalctl options)
+bpk-journal-prune (run by bpk-storage-init) numbers each boot's directory and
+drops the oldest boots to keep the tree under 3 GB and the store's 10 GB free
+space, never the 3 newest boots for space alone.
 
 If the UFS store is missing, bpk-storage-init fails loudly, opt-bpk.mount does
 not run, and /opt/bpk stays the empty read-only directory shipped in the image.
