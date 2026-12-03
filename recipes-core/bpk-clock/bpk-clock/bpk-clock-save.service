@@ -1,0 +1,8 @@
+[Unit]
+Description=Save the wall time for the next boot (no RTC)
+Documentation=file:///usr/bin/bpk-clock-save
+RequiresMountsFor=/mnt/sdcard
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bpk-clock-save

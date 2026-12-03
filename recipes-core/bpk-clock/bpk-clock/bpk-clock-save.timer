@@ -1,0 +1,10 @@
+[Unit]
+Description=Save the wall time every 10 minutes (no RTC)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

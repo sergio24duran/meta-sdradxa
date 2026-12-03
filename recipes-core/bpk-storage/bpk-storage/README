@@ -12,7 +12,8 @@ Layout
     └── bpk/              bound onto /opt/bpk at boot by opt-bpk.mount
         ├── models/       active.so  (QNN model library, uploaded in pairing)
         ├── missions/     active.json + active.json.sig
-        ├── config/       camera.json, mode
+        ├── config/       camera.json, mode, mavlink-router.d/ (bench-only
+        │                 extra MAVLink endpoints, e.g. QGC on a laptop)
         ├── keys/         mission.pub   (0700)
         └── logs/
             ├── missions/ JSON-lines flight logs
@@ -36,10 +37,11 @@ journal died with every reboot and a reset left nothing to read. Limits are in
 /usr/lib/systemd/journald.conf.d/50-bpk.conf; the sizing is in yocto-bpk#86.
 Since yocto-bpk#87 the initramfs derives the machine-id from the SoC serial,
 so every boot of a board journals into the same <machine-id>/ directory and
-journalctl --list-boots works natively. journalctl -b -N does NOT, yet: every
-boot starts at the image's 2025 clock until GPS or NTP steps it, and with
-identical first timestamps journalctl resolves -b -1 to the wrong boot
-(seen 2026-12-03). Use bpk-journal show N, or journalctl _BOOT_ID=<id>. Before that (and if the serial
+journalctl --list-boots works natively. Since yocto-bpk#88 each boot also
+starts at the last saved time (bpk-clock, restored by the initramfs) instead
+of the image's 2025 clock, so journalctl -b -1 resolves to the right boot.
+Boots recorded before that share a 2025 first timestamp and can confuse
+-b -N; bpk-journal show N and journalctl _BOOT_ID=<id> work for all of them. Before that (and if the serial
 is ever unreadable) each boot got a random ID and its own directory, which
 journalctl -b cannot see and journald does not vacuum. Hence, for both:
   bpk-journal boots              all boots, newest first

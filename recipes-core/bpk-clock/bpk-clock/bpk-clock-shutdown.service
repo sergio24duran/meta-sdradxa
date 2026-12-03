@@ -1,0 +1,14 @@
+[Unit]
+Description=Save the wall time at shutdown (no RTC)
+Documentation=file:///usr/bin/bpk-clock-save
+# Stopped before the data partition is unmounted at shutdown.
+RequiresMountsFor=/mnt/sdcard
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/bin/bpk-clock-save
+
+[Install]
+WantedBy=multi-user.target

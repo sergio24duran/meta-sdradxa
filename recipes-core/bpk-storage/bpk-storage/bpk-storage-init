@@ -17,7 +17,7 @@ if ! mountpoint -q "${STORE}"; then
 fi
 
 mkdir -p "${ROOT}/models" "${ROOT}/missions" "${ROOT}/config" "${ROOT}/keys" \
-         "${ROOT}/logs/missions"
+         "${ROOT}/logs/missions" "${ROOT}/config/mavlink-router.d"
 
 chmod 0755 "${ROOT}" "${ROOT}/models" "${ROOT}/missions" "${ROOT}/config" \
            "${ROOT}/logs" "${ROOT}/logs/missions"
