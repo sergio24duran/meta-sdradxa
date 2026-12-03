@@ -1,0 +1,50 @@
+#!/bin/sh
+# Wall clock from the last boot, set before switch_root (yocto-bpk#88).
+#
+# The board has no RTC, so every boot used to start at the same 2025 clock
+# until GPS or NTP stepped it: journal boots shared one first-entry time
+# (journalctl -b -N picked the wrong boot) and logs written before a GPS fix
+# were a year off. bpk-clock-save in the rootfs keeps the last known time in
+# bpk-clock on the SD data partition; this module moves the clock forward to
+# it. Never fatal: on any problem the clock stays as it was.
+
+BPKCLOCK_MNT="/mnt/bpkdata"
+
+bpkclock_enabled() {
+    return 0
+}
+
+bpkclock_run() {
+    local uevent dev t now
+
+    dev=""
+    for uevent in /sys/block/mmcblk*/mmcblk*p*/uevent; do
+        grep -q '^PARTNAME=data$' "$uevent" 2>/dev/null || continue
+        dev="/dev/$(grep '^DEVNAME=' "$uevent" | cut -d= -f2)"
+        break
+    done
+    if [ -z "$dev" ]; then
+        msg "bpkclock: no data partition, clock unchanged"
+        return
+    fi
+
+    mkdir -p "$BPKCLOCK_MNT"
+    # ro,noload: never replay or write the journal of a store the rootfs owns.
+    if ! mount -t ext4 -o ro,noload "$dev" "$BPKCLOCK_MNT" 2>/dev/null; then
+        msg "bpkclock: cannot mount $dev, clock unchanged"
+        return
+    fi
+    t=$(head -n 1 "$BPKCLOCK_MNT/bpk-clock" 2>/dev/null)
+    umount "$BPKCLOCK_MNT"
+
+    case "$t" in
+        ''|*[!0-9]*) msg "bpkclock: no saved time, clock unchanged"; return ;;
+    esac
+    now=$(date +%s)
+    # Plausible (2020..2100) and only ever forward.
+    if [ "$t" -gt 1577836800 ] && [ "$t" -lt 4102444800 ] && [ "$t" -gt "$now" ]; then
+        if date -s "@$t" >/dev/null 2>&1; then
+            msg "bpkclock: clock set to the last saved time ($t)"
+        fi
+    fi
+}

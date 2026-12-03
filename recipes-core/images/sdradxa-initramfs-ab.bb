@@ -9,6 +9,7 @@ PACKAGE_INSTALL = " \
     initramfs-module-rootfs \
     sdradxa-initramfs-abrootfs \
     sdradxa-initramfs-overlayroot \
+    sdradxa-initramfs-bpkclock \
     busybox \
     kernel-module-socinfo \
     base-passwd \

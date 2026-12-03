@@ -1,0 +1,22 @@
+#!/bin/sh
+# Keep the last known wall time on the SD data partition, for the initramfs
+# module 91-bpkclock (yocto-bpk#88). Only moves forward, so a boot that did
+# not restore it (still at the 2025 clock) cannot overwrite a later time;
+# an NTP-synchronised clock is trusted and always written, so a bad future
+# value cannot stick.
+set -eu
+DIR=/mnt/sdcard
+FILE="$DIR/bpk-clock"
+
+mountpoint -q "$DIR" || exit 0
+now=$(date +%s)
+old=$(head -n 1 "$FILE" 2>/dev/null || echo 0)
+case "$old" in ''|*[!0-9]*) old=0 ;; esac
+synced=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)
+[ "$now" -gt "$old" ] || [ "$synced" = yes ] || exit 0
+[ "$now" -lt 4102444800 ] || exit 0
+
+printf '%s\n' "$now" > "$DIR/.bpk-clock.tmp"
+sync
+mv -f "$DIR/.bpk-clock.tmp" "$FILE"
+sync

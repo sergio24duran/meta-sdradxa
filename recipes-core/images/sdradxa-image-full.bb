@@ -19,5 +19,6 @@ IMAGE_INSTALL:append = " \
     libgpiod-tools \
     bpk-field-capture \
     bpk-storage \
+    bpk-clock \
     sw-bpk \
 "

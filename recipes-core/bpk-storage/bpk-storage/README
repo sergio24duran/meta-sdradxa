@@ -12,7 +12,8 @@ Layout
     └── bpk/              bound onto /opt/bpk at boot by opt-bpk.mount
         ├── models/       active.so  (QNN model library, uploaded in pairing)
         ├── missions/     active.json + active.json.sig
-        ├── config/       camera.json, mode
+        ├── config/       camera.json, mode, mavlink-router.d/ (bench-only
+        │                 extra MAVLink endpoints, e.g. QGC on a laptop)
         ├── keys/         mission.pub   (0700)
         └── logs/
             ├── missions/ JSON-lines flight logs
