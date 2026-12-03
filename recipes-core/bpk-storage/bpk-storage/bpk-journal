@@ -1,9 +1,11 @@
 #!/bin/sh
 # Read the journal of earlier boots (yocto-bpk#86).
 #
-# Every boot journals into its own <machine-id>/ directory on the UFS store,
-# and journalctl's own -b / --list-boots see only the current one. This lists
-# all of them, newest first, and shows one.
+# Boots before yocto-bpk#87 each journal into their own <machine-id>/
+# directory, which journalctl -b cannot see; and journalctl -b -N picks the
+# wrong boot while every boot starts at the same 2025 clock. This lists all
+# boots in every directory, newest first (journalctl --list-boots order), and
+# shows one by boot id.
 #
 #   bpk-journal boots                 index, boot id, first and last entry
 #   bpk-journal show N [journalctl options]   boot N (0 = this boot, 1 = the
@@ -20,11 +22,14 @@ ordered() {
     done | sort -rn | cut -d' ' -f2-
 }
 
-# "<boot id> <first entry> ... <last entry>" per boot, newest first.
+# "<boot id> <first entry> ... <last entry>" per boot, newest first. Within
+# a directory, journalctl's own IDX (0 = newest) gives the order: entry dates
+# cannot, every boot starts at the image's 2025 clock until GPS steps it.
 list() {
     ordered | while read -r d; do
         journalctl -D "$d" --list-boots --no-pager -q 2>/dev/null |
-            awk 'NF && $1 != "IDX" {$1=""; sub(/^ /, ""); print}' | sort -r -k3
+            awk 'NF && $1 != "IDX"' | sort -k1,1nr |
+            awk '{$1=""; sub(/^ /, ""); print}'
     done
 }
 
