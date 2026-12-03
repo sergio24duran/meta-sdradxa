@@ -10,6 +10,7 @@ PACKAGE_INSTALL = " \
     sdradxa-initramfs-abrootfs \
     sdradxa-initramfs-overlayroot \
     busybox \
+    kernel-module-socinfo \
     base-passwd \
 "
 

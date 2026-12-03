@@ -40,6 +40,31 @@ overlayroot_enabled() {
     return 0
 }
 
+# Stable per-board machine-id (yocto-bpk#87). /etc lives in the tmpfs upper
+# layer, so without this systemd invents a random ID at every boot: one
+# journal directory per boot (#86) and a new DHCP client every boot. Derive it
+# from the SoC serial instead: the same board gets the same ID across reboots,
+# rootfs slots and reflashes, and two boards never share one. On any failure
+# the file is left alone and systemd falls back to a random ID, as before.
+overlayroot_machine_id() {
+    root="$1"
+    if [ ! -e /sys/devices/soc0/serial_number ]; then
+        ko=$(find /lib/modules -name socinfo.ko 2>/dev/null | head -n 1)
+        [ -n "$ko" ] && insmod "$ko" 2>/dev/null
+    fi
+    serial=$(cat /sys/devices/soc0/serial_number 2>/dev/null)
+    case "$serial" in
+        ''|0) msg "overlayroot: no SoC serial, machine-id stays random"; return ;;
+    esac
+    soc=$(cat /sys/devices/soc0/soc_id 2>/dev/null)
+    id=$(printf 'bpk-machine-id-v1:%s:%s\n' "$soc" "$serial" | md5sum | cut -c1-32)
+    case "$id" in
+        ''|*[!0-9a-f]*) msg "overlayroot: bad machine-id, stays random"; return ;;
+    esac
+    echo "$id" > "${root}/etc/machine-id" &&
+        msg "overlayroot: machine-id from the SoC serial"
+}
+
 overlayroot_run() {
     # Remount the real rootfs as read-only
     mount -o remount,ro ${OLDROOT}
@@ -77,6 +102,9 @@ overlayroot_run() {
         umount ${OVERLAY} 2>/dev/null
         return
     fi
+
+    # Before /sys moves into the new root.
+    overlayroot_machine_id ${NEWROOT}
 
     # Create mount points inside the new root and move kernel filesystems
     mkdir -p ${NEWROOT}/proc ${NEWROOT}/dev ${NEWROOT}/sys ${NEWROOT}/rofs
