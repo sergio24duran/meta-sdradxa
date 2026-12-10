@@ -1,7 +1,7 @@
 SUMMARY = "Firmware packages for the Radxa Dragon Q6A (QCM6490)"
 DESCRIPTION = "Board-specific firmware: QUP v3 serial engine, GPU, audio DSP, \
-compute DSP, video codec, HDMI bridge. WiFi and Bluetooth firmware are guarded \
-by DISTRO_FEATURES since those subsystems are not yet enabled."
+compute DSP, video codec, HDMI bridge, plus the AIC8800D80 Wi-Fi/Bluetooth \
+driver and firmware when DISTRO_FEATURES has wifi or bluetooth."
 
 LICENSE = "MIT"
 
@@ -19,6 +19,9 @@ RRECOMMENDS:${PN} = " \
     ${@bb.utils.contains('DISTRO_FEATURES', 'opengl', 'linux-firmware-qcom-adreno-a660', '', d)} \
     linux-firmware-qcom-vpu-2.0 \
     linux-firmware-lt9611uxc \
-    ${@bb.utils.contains('DISTRO_FEATURES', 'wifi', 'linux-firmware-ath11k linux-firmware-qcom-qcs6490-wifi', '', d)} \
-    ${@bb.utils.contains('DISTRO_FEATURES', 'bluetooth', 'linux-firmware-qca', '', d)} \
+    ${@bb.utils.contains_any('DISTRO_FEATURES', 'wifi bluetooth', 'aic8800-usb', '', d)} \
 "
+
+# Wi-Fi/BT is a Quectel FCU760K (AIC8800D80) on USB, not the QCS6490's
+# WCN6750: the upstream DTS deletes remoteproc_wpss and the wifi node, so the
+# ath11k, qcs6490-wifi and qca firmware did nothing on this board.

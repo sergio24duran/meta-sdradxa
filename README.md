@@ -6,7 +6,7 @@ Yocto/OpenEmbedded BSP layer for Radxa boards with Qualcomm SoCs.
 
 | Board | SoC | Machine name | Status |
 |-------|-----|-------------|--------|
-| [Radxa Dragon Q6A](https://radxa.com/products/dragon/q6a/) | QCS6490 (Snapdragon 7c+ Gen 3) | `sdradxa-dragon-q6a` | Boots from SD, Ethernet, SSH, GPIO, remoteproc (ADSP/CDSP) |
+| [Radxa Dragon Q6A](https://radxa.com/products/dragon/q6a/) | QCS6490 (Snapdragon 7c+ Gen 3) | `sdradxa-dragon-q6a` | Boots from SD, Ethernet, SSH, GPIO, remoteproc (ADSP/CDSP), Wi-Fi 6 + Bluetooth 5.4 (AIC8800D80 over USB, radios off by default in the BPK image) |
 
 ## Layer dependencies
 
@@ -275,6 +275,48 @@ defconfig (mainline arm64)
   + arch/arm64/configs/qcom.config     (Qualcomm SoC support)
   + arch/arm64/configs/prune.config    (disable unused options, if present)
   + sdradxa-dragon-q6a.cfg            (board-specific: MMC=y, R8169, CMDLINE)
+```
+
+## Wi-Fi and Bluetooth: AIC8800D80 over USB
+
+The Dragon Q6A's Wi-Fi 6 / Bluetooth 5.4 is a Quectel FCU760K module
+(AICSemi AIC8800D80) on port 4 of the onboard USB 2.0 hub, not the
+QCS6490's integrated WCN6750: the upstream DTS deletes `remoteproc_wpss` and
+the `wifi` node and describes `wifi@4 { compatible = "usba69c,8d80"; }`
+under the hub. Mainline has no driver for it, so `aic8800-usb` builds
+Radxa's packaging of the vendor driver
+([radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800)) out of tree,
+with Radxa's quilt series applied.
+
+| Module | Binds | Role |
+|--------|-------|------|
+| `aic_load_fw` | `a69c:8d80` | Uploads the Wi-Fi firmware and the BT patch; the chip then re-enumerates as `a69c:8d81` |
+| `aic8800_fdrv` | `a69c:8d81` interface 2 | Wi-Fi (cfg80211 FullMAC), `wlan0` |
+| `aic_btusb` | `a69c:8d81` interfaces 0-1 | Bluetooth HCI for BlueZ, `hci0` |
+
+- Firmware: `/lib/firmware/aic8800_fw/USB/aic8800D80/`, opened with
+  `filp_open()` (not `request_firmware()`), so the path must match exactly.
+- All three modules load at boot (`modules-load.d`). The Bluetooth
+  interfaces also match mainline `btusb`; `aic_btusb`, registered first,
+  takes them.
+- **Kernel bumps:** bump `SRCREV` in `aic8800-usb_git.bb` with every kernel
+  bump. Radxa adds one `fix-linux-X.Y-build.patch` per kernel release, and
+  kernel 7.1 already changed the `cfg80211_ops` signatures the driver uses.
+- **Radios off by default (BPK image):** `bpk-radio` sets
+  `rfkill default_state=0`, so both radios register soft-blocked, and masks
+  `systemd-rfkill` so no saved state unblocks them at the next boot. The BPK
+  product mode emits no radio; dev and pairing mode unblock them with
+  `rfkill unblock wifi|bluetooth`.
+
+Diagnostics:
+
+```bash
+cat /sys/bus/usb/devices/1-1.4/idProduct       # 8d81 once the firmware is up
+dmesg | grep -iE 'aic|8d8'
+readlink /sys/bus/usb/devices/1-1.4:1.*/driver # aic_btusb x2, aic8800_fdrv
+rfkill list
+rfkill unblock wifi && ip link set wlan0 up && iw dev wlan0 scan
+rfkill unblock bluetooth && bluetoothctl power on && bluetoothctl scan on
 ```
 
 ## Image: sdradxa-image-minimal
