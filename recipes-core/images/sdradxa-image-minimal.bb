@@ -64,6 +64,15 @@ IMAGE_INSTALL:append = " \
     sdradxa-ssh-dev-keys \
 "
 
+# The board's Wi-Fi/BT is an AIC8800D80 on USB (aic8800-usb), not the WCN6750.
+# linux-firmware and firmware-qcom-rb3gen2 still recommend the ath11k, qca
+# and qcs6490 Wi-Fi blobs; nothing on this board loads them.
+BAD_RECOMMENDATIONS += " \
+    linux-firmware-ath11k \
+    linux-firmware-qca \
+    linux-firmware-qcom-qcs6490-wifi \
+"
+
 # Users and passwords
 # Hashes generated with: openssl passwd -6 -salt 'sdradxasalt' '<password>'
 # root / root

@@ -20,5 +20,6 @@ IMAGE_INSTALL:append = " \
     bpk-field-capture \
     bpk-storage \
     bpk-clock \
+    bpk-radio \
     sw-bpk \
 "
