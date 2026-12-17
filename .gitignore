@@ -1,0 +1,17 @@
+# Yocto build artifacts
+build/
+tmp/
+cache/
+sstate-cache/
+downloads/
+
+# Editor and IDE files
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db

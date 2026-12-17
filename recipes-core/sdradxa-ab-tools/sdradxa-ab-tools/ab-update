@@ -1,0 +1,183 @@
+#!/bin/sh
+set -e
+
+usage() {
+    echo "Usage: ab-update [OPTIONS] [<rootfs.ext4[.gz]>]"
+    echo ""
+    echo "Write an ext4 rootfs image to the inactive A/B slot and"
+    echo "configure the next boot to use it."
+    echo ""
+    echo "Modes:"
+    echo "  ab-update <image>         Write image and switch slot (default)"
+    echo "  ab-update --query         Print inactive partition device and exit"
+    echo "  ab-update --query-slot    Print inactive slot letter and exit"
+    echo "  ab-update --commit <slot> Select <slot> for the next boot (idempotent)"
+    echo "  ab-update --commit        Switch to the inactive slot -- NOT"
+    echo "                            idempotent, kept for compatibility"
+    echo ""
+    echo "Options:"
+    echo "  --force   Skip confirmation prompt"
+    echo ""
+    echo "Compressed (.gz) images are decompressed on-the-fly."
+    exit 1
+}
+
+MODE=write
+FORCE=0
+IMAGE=""
+WANT_SLOT=""
+PREV=""
+for arg in "$@"; do
+    case "$arg" in
+        --query) MODE=query ;;
+        --query-slot) MODE=query_slot ;;
+        --commit) MODE=commit ;;
+        --force) FORCE=1 ;;
+        -h|--help) usage ;;
+        a|b)
+            # Only meaningful right after --commit; anywhere else it is an image
+            # path that happens to be called "a" or "b", which nobody does.
+            if [ "$PREV" = "--commit" ]; then WANT_SLOT="$arg"; else IMAGE="$arg"; fi
+            ;;
+        *) IMAGE="$arg" ;;
+    esac
+    PREV="$arg"
+done
+
+ESP_DEV="/dev/disk/by-partlabel/efi"
+
+get_inactive_slot() {
+    ESP_MNT=$(mktemp -d)
+    trap 'umount "$ESP_MNT" 2>/dev/null || true; rmdir "$ESP_MNT" 2>/dev/null || true' EXIT
+
+    if [ ! -e "$ESP_DEV" ]; then
+        echo "ab-update: ESP device not found" >&2
+        exit 1
+    fi
+
+    mount -t vfat "$ESP_DEV" "$ESP_MNT"
+
+    SLOT=a
+    TRIES_LEFT=3
+    if [ -f "$ESP_MNT/slot.conf" ]; then
+        . "$ESP_MNT/slot.conf"
+    fi
+
+    if [ "$SLOT" = "a" ]; then
+        INACTIVE=b
+    else
+        INACTIVE=a
+    fi
+
+    TARGET_DEV="/dev/disk/by-partlabel/rootfs_$INACTIVE"
+    if [ ! -e "$TARGET_DEV" ]; then
+        echo "ab-update: target partition rootfs_$INACTIVE not found" >&2
+        umount "$ESP_MNT"
+        exit 1
+    fi
+}
+
+case "$MODE" in
+    query)
+        get_inactive_slot
+        TARGET_REAL=$(readlink -f "$TARGET_DEV")
+        umount "$ESP_MNT"
+        echo "$TARGET_REAL"
+        ;;
+
+    query_slot)
+        get_inactive_slot
+        umount "$ESP_MNT"
+        echo "$INACTIVE"
+        ;;
+
+    commit)
+        get_inactive_slot
+        if [ -n "$WANT_SLOT" ]; then
+            # Explicit target: idempotent, so a second run cannot undo the
+            # first. `--commit` without a slot toggles, and a relaunched push
+            # once flipped a board back to its old rootfs while every log line
+            # read like success.
+            if [ "$WANT_SLOT" = "$SLOT" ]; then
+                umount "$ESP_MNT"
+                echo "Slot $WANT_SLOT is already selected for the next boot. Nothing to do."
+                exit 0
+            fi
+            INACTIVE="$WANT_SLOT"
+        else
+            echo "ab-update: WARNING --commit without a slot toggles; running it" >&2
+            echo "ab-update: twice returns to where you started." >&2
+        fi
+        if [ "$FORCE" -ne 1 ]; then
+            echo "Current slot:    $SLOT"
+            echo "Switching to:    $INACTIVE"
+            printf "Commit slot switch? [y/N] "
+            read -r confirm
+            case "$confirm" in
+                y|Y|yes|YES) ;;
+                *) echo "Aborted."; umount "$ESP_MNT"; exit 0 ;;
+            esac
+        fi
+        echo "SLOT=$INACTIVE" > "$ESP_MNT/slot.conf"
+        echo "TRIES_LEFT=3" >> "$ESP_MNT/slot.conf"
+        sync
+        umount "$ESP_MNT"
+        echo "Next boot set to slot $INACTIVE (was $SLOT). Reboot to apply."
+        ;;
+
+    write)
+        if [ -z "$IMAGE" ] || [ ! -f "$IMAGE" ]; then
+            echo "ab-update: image file not found: ${IMAGE:-<none>}" >&2
+            usage
+        fi
+
+        COMPRESSED=0
+        case "$IMAGE" in
+            *.gz) COMPRESSED=1 ;;
+        esac
+
+        get_inactive_slot
+        TARGET_REAL=$(readlink -f "$TARGET_DEV")
+        IMAGE_SIZE=$(stat -c%s "$IMAGE")
+        PART_SIZE=$(blockdev --getsize64 "$TARGET_REAL")
+
+        if [ "$COMPRESSED" -eq 0 ] && [ "$IMAGE_SIZE" -gt "$PART_SIZE" ]; then
+            echo "ab-update: image ($IMAGE_SIZE bytes) exceeds partition ($PART_SIZE bytes)" >&2
+            umount "$ESP_MNT"
+            exit 1
+        fi
+
+        if [ "$FORCE" -ne 1 ]; then
+            echo "Current slot:    $SLOT"
+            echo "Target slot:     $INACTIVE ($TARGET_REAL)"
+            if [ "$COMPRESSED" -eq 1 ]; then
+                echo "Image:           $IMAGE ($(( IMAGE_SIZE / 1048576 )) MiB compressed)"
+            else
+                echo "Image:           $IMAGE ($(( IMAGE_SIZE / 1048576 )) MiB)"
+            fi
+            echo ""
+            printf "Write image and switch to slot %s? [y/N] " "$INACTIVE"
+            read -r confirm
+            case "$confirm" in
+                y|Y|yes|YES) ;;
+                *) echo "Aborted."; umount "$ESP_MNT"; exit 0 ;;
+            esac
+        fi
+
+        echo "Writing image to $TARGET_REAL ..."
+        if [ "$COMPRESSED" -eq 1 ]; then
+            gunzip -c "$IMAGE" | dd of="$TARGET_REAL" bs=4194304
+        else
+            dd if="$IMAGE" of="$TARGET_REAL" bs=4194304
+        fi
+        sync
+
+        echo "SLOT=$INACTIVE" > "$ESP_MNT/slot.conf"
+        echo "TRIES_LEFT=3" >> "$ESP_MNT/slot.conf"
+        sync
+        umount "$ESP_MNT"
+
+        echo ""
+        echo "Update complete. Reboot to boot into slot $INACTIVE."
+        ;;
+esac

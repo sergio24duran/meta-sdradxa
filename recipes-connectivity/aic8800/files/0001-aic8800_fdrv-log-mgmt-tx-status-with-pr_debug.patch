@@ -1,0 +1,19 @@
+aic8800_fdrv: log management-frame TX status with pr_debug
+
+trace_printk() in a module makes the kernel allocate the trace_printk
+ring buffers (11 MB on the 8-core QCS6490) and print the "DEBUG kernel,
+unsafe for production use" banner as soon as the module loads.
+
+Upstream-Status: Pending
+
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_tx.c
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_tx.c
+@@ -2391,7 +2391,7 @@
+ 
+     /* Update txq and HW queue credits */
+     if (sw_txhdr->desc.host.flags & TXU_CNTRL_MGMT) {
+-        trace_printk("done=%d retry_required=%d sw_retry_required=%d acknowledged=%d\n",
++        pr_debug("done=%d retry_required=%d sw_retry_required=%d acknowledged=%d\n",
+                      rwnx_txst.tx_done, rwnx_txst.retry_required,
+                      rwnx_txst.sw_retry_required, rwnx_txst.acknowledged);
+ #ifdef CREATE_TRACE_POINTS
