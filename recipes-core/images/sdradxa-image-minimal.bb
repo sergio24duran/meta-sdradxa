@@ -27,7 +27,7 @@ EXTRA_IMAGECMD:ext4:append = " -O ^orphan_file"
 # not install any bootloader binaries, which avoids name collisions on
 # case-insensitive FAT32 (e.g. BOOTAA64.EFI vs bootaa64.efi from bootimg-efi).
 IMAGE_FSTYPES += "wic wic.gz wic.bmap"
-SDCARD_SIZE ?= "64g"
+SDCARD_SIZE ?= "16g"
 WKS_FILE = "sdradxa-dragon-q6a-${SDCARD_SIZE}.wks"
 IMAGE_BOOT_FILES = " \
     systemd-bootaa64.efi;EFI/BOOT/BOOTAA64.EFI \

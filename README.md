@@ -60,8 +60,10 @@ MACHINE = "sdradxa-dragon-q6a"
 DISTRO_FEATURES:append = " systemd usrmerge"
 VIRTUAL-RUNTIME_init_manager = "systemd"
 
-# SD card size: picks wic/sdradxa-dragon-q6a-<size>.wks (8g, 16g, 32g, 64g)
-SDCARD_SIZE = "64g"
+# SD card size: picks wic/sdradxa-dragon-q6a-<size>.wks (8g, 16g, 32g, 64g).
+# Default 16g, which fits 16 GB and larger media; pick a bigger layout to use
+# the space (64g needs about 48.5 GiB).
+SDCARD_SIZE = "16g"
 
 # Access: the layer ships no key and no password.
 # Public keys allowed to log in as root over SSH ("\n" between keys):
